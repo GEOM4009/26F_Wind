@@ -1,24 +1,29 @@
 from pathlib import Path
+import subprocess
 import numpy as np
 import pandas as pd
 import rasterio
 from rasterio.warp import reproject, Resampling
 from pyproj import Transformer
+from osgeo import gdal
+
+gdal.UseExceptions()
 
 # Default project folder
 FOLDER = Path(__file__).resolve().parent / "data"
+print(f"Project directory: {FOLDER}")
 # Prepared input files for each study area
-AREAS = {
+AREAS_OF_INTEREST = {
     "Dawson": {
         "dem": "Dawson_DEM_12km_fixed.tif",
         "landcover": "Dawson_Landcover_12km.tif",
         "roughness": "Dawson_Roughness_12km.tif",
     },
-    "Ekati": {
-        "dem": "Ekati_DEM_12km_complete.tif",
-        "landcover": "Ekati_Landcover_10m.tif",
-        "roughness": "Ekati_Roughness_10m.tif"
-    }
+    # "Ekati": {
+    #     "dem": "Ekati_DEM_12km_complete.tif",
+    #     "landcover": "Ekati_Landcover_10m.tif",
+    #     "roughness": "Ekati_Roughness_10m.tif",
+    # },
 }
 
 # Preliminary surface roughness lengths (metres)
@@ -185,10 +190,10 @@ def validate_area(area_name, folder=FOLDER):
     """
     Validate the prepared inputs for Dawson or Ekati.
     """
-    if area_name not in AREAS:
+    if area_name not in AREAS_OF_INTEREST:
         raise ValueError(f"Unknown area: {area_name}")
 
-    files = AREAS[area_name]
+    files = AREAS_OF_INTEREST[area_name]
 
     results = validate_inputs(
         folder / files["dem"], folder / files["landcover"], folder / files["roughness"]
@@ -209,24 +214,259 @@ def validate_area(area_name, folder=FOLDER):
     return results
 
 
+# Function 2: WindNinja fine-scale wind simulation and sampling
+# (lead author: Ali Awde)
+
+# Location of the installed WindNinja command-line executable
+WINDNINJA_CLI = Path(r"C:\WindNinja\WindNinja-4.0.0\bin\WindNinja_cli.exe")
+
+
+def run_windninja(
+    elevation_file,
+    direction,
+    speed,
+    output_path,
+    windninja_cli=WINDNINJA_CLI,
+    mesh_resolution=120,
+    output_height=10,
+    vegetation=None,
+):
+    """
+    Run a domain-average WindNinja simulation.
+
+    Lead author: Ali Awde.
+
+    elevation_file is a landscape (.lcp) file, so WindNinja derives
+    gridded surface roughness from the terrain; a plain DEM can be
+    used instead by passing a vegetation class (grass, brush or
+    trees). The run uses the conservation-of-mass solver with a
+    single domain-average wind (direction in degrees, speed in m/s)
+    and writes ascii speed and direction grids.
+
+    Returns the (velocity, angle) rasters as Path objects.
+    """
+    windninja_cli = Path(windninja_cli)
+    if not windninja_cli.is_file():
+        raise FileNotFoundError(f"WindNinja executable not found: {windninja_cli}")
+
+    elevation_file = Path(elevation_file)
+    output_path = Path(output_path)
+    output_path.mkdir(parents=True, exist_ok=True)
+
+    # WindNinja command-line configuration (key = value)
+    config = {
+        "num_threads": 4,
+        "elevation_file": elevation_file,
+        "initialization_method": "domainAverageInitialization",
+        "input_speed": speed,
+        "input_speed_units": "mps",
+        "input_direction": direction,
+        "input_wind_height": output_height,
+        "units_input_wind_height": "m",
+        "output_wind_height": output_height,
+        "units_output_wind_height": "m",
+        "output_speed_units": "mps",
+        "mesh_resolution": mesh_resolution,
+        "units_mesh_resolution": "m",
+        "diurnal_winds": "false",
+        "write_ascii_output": "true",
+        "write_goog_output": "false",
+        "write_shapefile_output": "false",
+        "output_path": output_path,
+    }
+    # Vegetation is only needed for a plain DEM; an .lcp already
+    # carries the surface-roughness information.
+    if vegetation is not None:
+        config["vegetation"] = vegetation
+
+    config_file = output_path / "windninja_run.cfg"
+    with open(config_file, "w") as handle:
+        for key, value in config.items():
+            handle.write(f"{key} = {value}\n")
+
+    result = subprocess.run(
+        [str(windninja_cli), str(config_file)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"WindNinja failed (exit {result.returncode}):\n{result.stderr}"
+        )
+
+    # WindNinja names outputs after the elevation file, direction,
+    # speed and mesh resolution, e.g. '<name>_270_6_120m_vel.asc'.
+    tag = f"{int(direction)}_{int(speed)}_{int(mesh_resolution)}m"
+    vel_raster = output_path / f"{elevation_file.stem}_{tag}_vel.asc"
+    ang_raster = output_path / f"{elevation_file.stem}_{tag}_ang.asc"
+
+    return vel_raster, ang_raster
+
+
+def sample_wind_at_points(vel_raster, ang_raster, points):
+    """
+    Sample local wind speed and direction at points of interest.
+
+    Lead author: Ali Awde.
+
+    points is a sequence of (x, y) coordinates in the raster's
+    projected CRS (the ESRI .asc grids carry no CRS of their own,
+    so the coordinates must already match the simulation projection).
+    Returns a list of records with the point id, coordinates and the
+    sampled local wind speed and direction. Relative and inverse-
+    relative wind speed are added later when the lookup table is
+    built (Function 4, Andrew).
+    """
+    points = list(points)
+
+    # Read both grids once and index by (row, col) via the inverse
+    # affine transform. This is more portable than raster.sample(),
+    # which can fail on ESRI .asc grids in some GDAL builds.
+    with rasterio.open(vel_raster) as vel:
+        speed_grid = vel.read(1)
+        inverse = ~vel.transform
+    with rasterio.open(ang_raster) as ang:
+        direction_grid = ang.read(1)
+
+    rows, cols = speed_grid.shape
+
+    records = []
+    for i, (x, y) in enumerate(points, start=1):
+        col, row = inverse * (x, y)
+        row, col = int(row), int(col)
+        if not (0 <= row < rows and 0 <= col < cols):
+            raise ValueError(f"Point {(x, y)} falls outside the raster extent")
+        records.append(
+            {
+                "point_ID": i,
+                "X": x,
+                "Y": y,
+                "local_speed": float(speed_grid[row, col]),
+                "local_dir": float(direction_grid[row, col]),
+            }
+        )
+
+    return records
+
+
+# Function 3: slope, aspect and landscape-file preparation
+# (lead author: Teo)
+
+# FlamMap landscape band order: elevation, slope, aspect, fuel
+# model (here the surface-roughness layer) and canopy cover.
+LANDSCAPE_BANDS = ("elevation", "slope", "aspect", "roughness", "canopy")
+
+
+def create_slope_aspect(dem_path, slope_output, aspect_output):
+    """
+    Derive slope and aspect rasters from a DEM.
+
+    Lead author: Teo.
+    Contributing author: -
+
+    Matches the ArcGIS Slope and Aspect tools from step 1 of the
+    workflow, using GDAL so the step can run without ArcGIS. Slope
+    is in degrees and aspect is in degrees clockwise from north
+    (flat cells are -9999). These two rasters, with the DEM and the
+    surface-roughness raster, are the inputs to the landscape file.
+
+    Returns the (slope, aspect) rasters as Path objects.
+    """
+    slope_output = Path(slope_output)
+    aspect_output = Path(aspect_output)
+
+    gdal.DEMProcessing(
+        str(slope_output),
+        str(dem_path),
+        "slope",
+        options=gdal.DEMProcessingOptions(slopeFormat="degree", computeEdges=True),
+    )
+    gdal.DEMProcessing(
+        str(aspect_output),
+        str(dem_path),
+        "aspect",
+        options=gdal.DEMProcessingOptions(zeroForFlat=False, computeEdges=True),
+    )
+
+    return slope_output, aspect_output
+
+
+def create_landscape_file(
+    dem_path,
+    roughness_path,
+    output_landscape,
+    slope_path=None,
+    aspect_path=None,
+    canopy_cover=0.0,
+):
+    """
+    Build the WindNinja landscape raster for a study area.
+
+    Lead author: Teo.
+    Contributing author: -
+
+    Reproduces steps 1 and 2 of the terrain workflow: derive slope
+    and aspect from the DEM (create_slope_aspect), then stack the
+    elevation, slope, aspect, surface-roughness and canopy-cover
+    layers into a single multi-band GeoTIFF. WindNinja reads this
+    landscape file (Function 2, Ali) instead of a plain DEM so that
+    per-cell roughness is applied, which removes the need for a
+    uniform vegetation class.
+
+    The equivalent file can be made by hand in FlamMap 6 (Landscape
+    -> Create landscape file) from the same five layers; that step
+    has no Python interface, so the layers are stacked here directly.
+    All inputs must already share one grid (Function 1, Sam).
+
+    Returns the landscape raster path.
+    """
+    output_landscape = Path(output_landscape)
+    output_landscape.parent.mkdir(parents=True, exist_ok=True)
+
+    if slope_path is None:
+        slope_path = output_landscape.with_name("Slope_" + output_landscape.name)
+    if aspect_path is None:
+        aspect_path = output_landscape.with_name("Aspect_" + output_landscape.name)
+
+    create_slope_aspect(dem_path, slope_path, aspect_path)
+
+    # Collect the layers in FlamMap band order
+    with rasterio.open(dem_path) as dem:
+        profile = dem.profile.copy()
+        elevation = dem.read(1).astype("float32")
+    with rasterio.open(slope_path) as src:
+        slope = src.read(1).astype("float32")
+    with rasterio.open(aspect_path) as src:
+        aspect = src.read(1).astype("float32")
+    with rasterio.open(roughness_path) as src:
+        roughness = src.read(1).astype("float32")
+
+    canopy = np.full(elevation.shape, canopy_cover, dtype="float32")
+    layers = (elevation, slope, aspect, roughness, canopy)
+
+    profile.update(dtype="float32", count=len(layers), nodata=-9999)
+    with rasterio.open(output_landscape, "w", **profile) as dst:
+        for band, layer in enumerate(layers, start=1):
+            dst.write(layer, band)
+            dst.set_band_description(band, LANDSCAPE_BANDS[band - 1])
+
+    return output_landscape
+
+
 # Function 4: lookup-table generation and user inputs
 # (lead author: Andrew Uschenko)
 
 # Wind conditions used to build the lookup table
 WIND_SPEEDS = (1, 2, 4, 6, 8, 10, 12, 14)
-# 16 directions at 22.5 degrees, rounded for WindNinja
-WIND_DIRECTIONS = tuple(round(i * 22.5) for i in range(16))
+# 16 directions at 23 degrees, rounded for WindNinja
+WIND_DIRECTIONS = tuple(round(i * 23) for i in range(16))
 
-
-
-
-
-
-
-
-
-
-
+# Projected CRS of each study area (used to project the sampled
+# points back to latitude and longitude for the lookup table)
+AREA_EPSG = {
+    "Dawson": "EPSG:32607",  # UTM zone 7N
+    "Ekati": "EPSG:32612",  # UTM zone 12N
+}
 
 
 # Part 4: Andrew
@@ -312,7 +552,7 @@ def format_lookup_table(sample_csv, output_csv, src_epsg):
     ).reset_index()
     wide = wide.rename(columns={"vel": "local_speed", "ang": "dr"})
 
-    # Relative and inverse-relative wind speed (Function 3, Teo)
+    # Relative and inverse-relative wind speed (deposition proxy)
     wide["ur"] = wide["local_speed"] / wide["u"]
     wide["dp"] = 1.0 / wide["ur"].replace(0, np.nan)
 
@@ -330,48 +570,159 @@ def format_lookup_table(sample_csv, output_csv, src_epsg):
     return Path(output_csv)
 
 
-def build_lookup_table(area_name, points_file, output_csv, folder=FOLDER):
+def read_points(points_file):
     """
-    Generate the full AOI lookup table (not yet complete).
+    Read the points of interest for the lookup table.
 
     Lead author: Andrew Uschenko.
 
-    Planned workflow, which depends on Function 2 (Ali) and
-    Function 3 (Teo):
-      1. For each of the 128 wind conditions, run WindNinja to
-         get the fine-scale velocity and angle rasters.
-      2. Sample every raster at the points of interest to make
-         the wide Sample export.
-      3. Call format_lookup_table on that export.
-
-    Only step 3 is implemented. Steps 1 and 2 are stubbed below
-    because the WindNinja automation (Function 2) is still in
-    development, so for now the lookup table is built from a
-    pre-exported Sample CSV.
+    points_file is a CSV with X and Y columns in the study area's
+    projected CRS (the same projection as the WindNinja rasters).
+    Returns a list of (x, y) tuples.
     """
-    # TODO (needs Function 2): loop WindNinja over WIND_DIRECTIONS
-    # and WIND_SPEEDS, sample the outputs at points_file, then call
-    # format_lookup_table on the resulting export.
-    raise NotImplementedError(
-        "Full 128-run automation pending Function 2 (WindNinja); "
-        "use format_lookup_table on a Sample export for now."
-    )
+    pts = pd.read_csv(points_file)
+    pts.columns = [c.strip().lstrip("﻿") for c in pts.columns]
+    if "X" not in pts.columns or "Y" not in pts.columns:
+        raise ValueError("points_file must contain X and Y columns")
+    return list(zip(pts["X"].astype(float), pts["Y"].astype(float)))
+
+
+def build_lookup_table(
+    area_name,
+    points_file,
+    output_csv,
+    elevation_file=None,
+    vegetation="grass",
+    mesh_resolution=120,
+    src_epsg=None,
+    directions=WIND_DIRECTIONS,
+    speeds=WIND_SPEEDS,
+    folder=FOLDER,
+    windninja_dir=None,
+):
+    """
+    Generate the full AOI lookup table.
+
+    Lead author: Andrew Uschenko.
+
+    For every wind condition (16 directions by 8 speeds = 128 runs)
+    this runs WindNinja (Function 2, Ali), samples the fine-scale
+    velocity and angle rasters at the points of interest, then
+    computes relative (ur) and inverse-relative (dp) wind speed.
+    X / Y are projected to latitude and longitude.
+
+    elevation_file defaults to the study area's DEM, in which case a
+    vegetation class (grass, brush or trees) is used; pass an .lcp
+    landscape file instead to carry gridded roughness, and vegetation
+    is then ignored. directions and speeds can be narrowed for a
+    quick test run.
+
+    Output columns: point_ID, Lat, Lon, d, u, dr, ur, dp.
+    """
+    if area_name not in AREAS_OF_INTEREST:
+        raise ValueError(f"Unknown area: {area_name}")
+    if src_epsg is None:
+        src_epsg = AREA_EPSG[area_name]
+    if elevation_file is None:
+        elevation_file = folder / AREAS_OF_INTEREST[area_name]["dem"]
+    if windninja_dir is None:
+        windninja_dir = folder / "windninja_output"
+
+    # An .lcp already carries surface roughness, so a vegetation
+    # class is only meaningful for a plain DEM.
+    if Path(elevation_file).suffix.lower() == ".lcp":
+        vegetation = None
+
+    points = read_points(points_file)
+
+    # Step 1-2: run WindNinja for each wind condition and sample the
+    # fine-scale wind at every point of interest.
+    rows = []
+    for direction in directions:
+        for speed in speeds:
+            vel_raster, ang_raster = run_windninja(
+                elevation_file,
+                direction,
+                speed,
+                windninja_dir,
+                mesh_resolution=mesh_resolution,
+                vegetation=vegetation,
+            )
+            for rec in sample_wind_at_points(vel_raster, ang_raster, points):
+                rows.append(
+                    {
+                        "point_ID": rec["point_ID"],
+                        "X": rec["X"],
+                        "Y": rec["Y"],
+                        "d": direction,
+                        "u": speed,
+                        "dr": rec["local_dir"],
+                        "local_speed": rec["local_speed"],
+                    }
+                )
+
+    table = pd.DataFrame(rows)
+
+    # Relative and inverse-relative wind speed (deposition proxy)
+    table["ur"] = table["local_speed"] / table["u"]
+    table["dp"] = 1.0 / table["ur"].replace(0, np.nan)
+
+    # Project X / Y to WGS84 latitude and longitude
+    transformer = Transformer.from_crs(src_epsg, "EPSG:4326", always_xy=True)
+    lon, lat = transformer.transform(table["X"].to_numpy(), table["Y"].to_numpy())
+    table["Lat"] = lat
+    table["Lon"] = lon
+
+    columns = ["point_ID", "Lat", "Lon", "d", "u", "dr", "ur", "dp"]
+    lookup = table[columns].sort_values(["d", "u", "point_ID"])
+    lookup.to_csv(output_csv, index=False)
+
+    return Path(output_csv)
 
 
 if __name__ == "__main__":
     # Function 1 (Sam Q): validate the prepared inputs
-    for area in AREAS:
+    for area in AREAS_OF_INTEREST:
         validate_area(area)
 
-    # Function 4 (Andrew): build the lookup table. Not yet wired to
-    # the live pipeline; steps 1 and 2 (run WindNinja for each wind
-    # condition, then sample the rasters at the points of interest)
-    # are pending Function 2. For now, run format_lookup_table on a
-    # Report 2 Sample export:
+    # Function 2 (Ali): run WindNinja for one wind condition and sample
+    # the fine-scale wind at the points of interest. Requires WindNinja
+    # to be installed; coordinates are in the raster CRS (EPSG:32607).
+    # A plain DEM needs a vegetation class; an .lcp does not.
+    #
+    # vel, ang = run_windninja(
+    #     FOLDER / "Dawson_DEM_12km_fixed.tif", 270, 6,
+    #     FOLDER / "windninja_output", vegetation="grass",
+    # )
+    # print(sample_wind_at_points(vel, ang, [(576587.0, 7104808.0)]))
+
+    # Function 3 (Teo): derive slope and aspect from the DEM and stack
+    # the terrain layers into the landscape file that WindNinja reads
+    # (Function 2) in place of a plain DEM.
+    #
+    # create_landscape_file(
+    #     FOLDER / "Dawson_DEM_12km_fixed.tif",
+    #     FOLDER / "Dawson_Roughness_12km.tif",
+    #     FOLDER / "LandscapeDawson.tif",
+    # )
+
+    # Function 4 (Andrew): build the full lookup table. This runs
+    # WindNinja for all 128 wind conditions (Function 2, Ali) and
+    # computes ur / dp. points_file is a CSV of
+    # X / Y in the area CRS. Narrow directions/speeds for a quick test.
+    #
+    # build_lookup_table(
+    #     "Dawson",
+    #     FOLDER / "Dawson_points.csv",
+    #     FOLDER / "Dawson_LookupTable.csv",
+    # )
+
+    # Alternative (no WindNinja): build the table from a pre-exported
+    # ArcGIS Sample CSV instead of the live pipeline.
     #
     # write_wind_conditions(FOLDER / "wind_conditions_input.csv")
     # format_lookup_table(
     #     FOLDER / "Sample_Dawson_export.csv",
     #     FOLDER / "Dawson_LookupTable.csv",
-    #     "EPSG:32607"
+    #     "EPSG:32607",
     # )
