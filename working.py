@@ -45,6 +45,9 @@ ROUGHNESS_VALUES = {
 def preprocess_dem(raw_dem, reference_raster, output_dem):
     """
     Reproject a DEM to match a reference raster.
+    
+    Lead author: Sam Q.
+    Not yet tested individually with raw inputs.
 
     The reference determines the output CRS, extent,
     resolution and pixel alignment.
@@ -73,6 +76,9 @@ def preprocess_dem(raw_dem, reference_raster, output_dem):
 def preprocess_landcover(raw_landcover, reference_raster, output_landcover):
     """
     Align categorical landcover data with a reference raster.
+    
+    Lead author: Sam Q.
+    Not yet tested individually with raw inputs.
 
     Nearest-neighbour resampling preserves landcover classes.
     """
@@ -100,6 +106,9 @@ def preprocess_landcover(raw_landcover, reference_raster, output_landcover):
 def create_roughness(landcover_path, output_path, roughness_values=None):
     """
     Convert ESA WorldCover classes to surface roughness length.
+
+    Lead author: Sam Q.
+    Not yet tested individually.
 
     Values are preliminary and should be reviewed before
     use in a physical wind model.
@@ -134,6 +143,7 @@ def validate_inputs(dem_path, landcover_path, roughness_path):
     """
     Check CRS, resolution, dimensions, grid alignment
     and missing pixels for three input rasters.
+    Lead author: Sam Q.
     """
     paths = {
         "DEM": Path(dem_path),
@@ -188,7 +198,8 @@ def validate_inputs(dem_path, landcover_path, roughness_path):
 
 def validate_area(area_name, folder=FOLDER):
     """
-    Validate the prepared inputs for Dawson or Ekati.
+    Validate the prepared inputs for Dawson.
+    Lead author: Sam Q.
     """
     if area_name not in AREAS_OF_INTEREST:
         raise ValueError(f"Unknown area: {area_name}")
