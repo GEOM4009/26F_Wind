@@ -1,3 +1,5 @@
+
+
 from pathlib import Path
 import subprocess
 import numpy as np
@@ -19,11 +21,11 @@ AREAS_OF_INTEREST = {
         "landcover": "Dawson_Landcover_12km.tif",
         "roughness": "Dawson_Roughness_12km.tif",
     },
-    # "Ekati": {
-    #     "dem": "Ekati_DEM_12km_complete.tif",
-    #     "landcover": "Ekati_Landcover_10m.tif",
-    #     "roughness": "Ekati_Roughness_10m.tif",
-    # },
+    "Ekati": {
+        "dem": "Ekati_DEM_12km_complete.tif",
+        "landcover": "Ekati_Landcover_10m.tif",
+        "roughness": "Ekati_Roughness_10m.tif",
+    },
 }
 
 # Preliminary surface roughness lengths (metres)
@@ -198,7 +200,7 @@ def validate_inputs(dem_path, landcover_path, roughness_path):
 
 def validate_area(area_name, folder=FOLDER):
     """
-    Validate the prepared inputs for Dawson.
+    Validate the prepared inputs for Dawson and Ekati.
     Lead author: Sam Q.
     """
     if area_name not in AREAS_OF_INTEREST:
@@ -465,7 +467,7 @@ def create_landscape_file(
 
 
 # Function 4: lookup-table generation and user inputs
-# (lead author: Andrew Uschenko)
+# (lead author: Andrew)
 
 # Wind conditions used to build the lookup table
 WIND_SPEEDS = (1, 2, 4, 6, 8, 10, 12, 14)
@@ -701,32 +703,32 @@ if __name__ == "__main__":
     # to be installed; coordinates are in the raster CRS (EPSG:32607).
     # A plain DEM needs a vegetation class; an .lcp does not.
     #
-    # vel, ang = run_windninja(
-    #     FOLDER / "Dawson_DEM_12km_fixed.tif", 270, 6,
-    #     FOLDER / "windninja_output", vegetation="grass",
-    # )
-    # print(sample_wind_at_points(vel, ang, [(576587.0, 7104808.0)]))
+    vel, ang = run_windninja(
+        FOLDER / "Dawson_DEM_12km_fixed.tif", 270, 6,
+        FOLDER / "windninja_output", vegetation="grass",
+    )
+    print(sample_wind_at_points(vel, ang, [(576587.0, 7104808.0)]))
 
     # Function 3 (Teo): derive slope and aspect from the DEM and stack
     # the terrain layers into the landscape file that WindNinja reads
     # (Function 2) in place of a plain DEM.
     #
-    # create_landscape_file(
-    #     FOLDER / "Dawson_DEM_12km_fixed.tif",
-    #     FOLDER / "Dawson_Roughness_12km.tif",
-    #     FOLDER / "LandscapeDawson.tif",
-    # )
+    create_landscape_file(
+        FOLDER / "Dawson_DEM_12km_fixed.tif",
+        FOLDER / "Dawson_Roughness_12km.tif",
+        FOLDER / "LandscapeDawson.tif",
+    )
 
     # Function 4 (Andrew): build the full lookup table. This runs
     # WindNinja for all 128 wind conditions (Function 2, Ali) and
     # computes ur / dp. points_file is a CSV of
     # X / Y in the area CRS. Narrow directions/speeds for a quick test.
     #
-    # build_lookup_table(
-    #     "Dawson",
-    #     FOLDER / "Dawson_points.csv",
-    #     FOLDER / "Dawson_LookupTable.csv",
-    # )
+    build_lookup_table(
+        "Dawson",
+        FOLDER / "Dawson_points.csv",
+        FOLDER / "Dawson_LookupTable.csv",
+    )
 
     # Alternative (no WindNinja): build the table from a pre-exported
     # ArcGIS Sample CSV instead of the live pipeline.
