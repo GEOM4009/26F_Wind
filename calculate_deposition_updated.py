@@ -11,8 +11,7 @@ from osgeo import gdal
 
 # import os
 
-# C:\Users\teokw\Documents\GEOM4009\4009GroupProject\Repository\26F_Wind\ProjectProgressReport3_20261115.zip\data
-wrkdir = "C:\\Users\\teokw\\Documents\\GEOM4009\\4009GroupProject\\Repository\\26F_Wind\\ProjectProgressReport3_20261115\\data"  # set current directory to where files are
+wrkdir = r"C:\Users\teokw\Documents\GEOM4009\4009GroupProject\Repository\26F_Wind\ProjectProgressReport3_20261115.zip\data"  # set current directory to where files are
 # os.chdir(wrkdir)
 
 gdal.UseExceptions()
@@ -238,6 +237,7 @@ def validate_area(area_name, folder=FOLDER):
 
 # Location of the installed WindNinja command-line executable
 WINDNINJA_CLI = Path(r"C:\Users\teokw\WindNinja-3.12.0\bin\WindNinja_cli.exe")
+
 print(f"wind ninja: {WINDNINJA_CLI}")
 
 
@@ -753,7 +753,7 @@ def build_lookup_table(
     # An .lcp already carries surface roughness, so a vegetation
     # class is only meaningful for a plain DEM.
     if Path(elevation_file).suffix.lower() == ".lcp":
-        vegetation = None
+        vegetation = final_lcp
 
     print("gone through primary ifs. \n")
 
@@ -823,7 +823,7 @@ if __name__ == "__main__":
         270,
         6,
         FOLDER / "windninja_output",
-        vegetation="grass",
+        vegetation="grass"
     )
     print(sample_wind_at_points(vel, ang, [(576587.0, 7104808.0)]))
 
@@ -858,8 +858,10 @@ if __name__ == "__main__":
     )
 
     # 4. Translate to final FlamMap format
-    final_lcp = to_lcp(multiband_file)
-
+    # final_lcp = to_lcp(multiband_file)
+    
+    final_lcp = to_lcp(multiband_file, FOLDER / "Dawson_landscape.lcp")
+    
     # 5. Clean up intermediate temporary files
     print("Cleaning up temporary intermediate files...")
     temp_files = [slope_file, aspect_file, fuel_file, cover_file, multiband_file]
@@ -880,6 +882,7 @@ if __name__ == "__main__":
         "Dawson",
         FOLDER / "Dawson_points.csv",
         FOLDER / "Dawson_LookupTable.csv",
+        elevation_file=final_lcp,
     )
     print("lookup table created. ")
 
