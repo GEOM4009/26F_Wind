@@ -9,11 +9,6 @@ from rasterio.warp import reproject, Resampling
 from pyproj import Transformer
 from osgeo import gdal
 
-# import os
-
-wrkdir = r"C:\Users\teokw\Documents\GEOM4009\4009GroupProject\Repository\26F_Wind\ProjectProgressReport3_20261115.zip\data"  # set current directory to where files are
-# os.chdir(wrkdir)
-
 gdal.UseExceptions()
 
 # Default project folder
@@ -31,21 +26,6 @@ AREAS_OF_INTEREST = {
         "landcover": "Ekati_Landcover_10m.tif",
         "roughness": "Ekati_Roughness_10m.tif",
     },
-}
-
-# Preliminary surface roughness lengths (metres)
-ROUGHNESS_VALUES = {
-    10: 1.0,  # Tree cover
-    20: 0.3,  # Shrubland
-    30: 0.03,  # Grassland
-    40: 0.1,  # Cropland
-    50: 0.5,  # Built-up
-    60: 0.01,  # Bare / sparse vegetation
-    70: 0.002,  # Snow and ice
-    80: 0.0002,  # Water
-    90: 0.05,  # Wetland
-    95: 1.0,  # Mangroves
-    100: 0.01,  # Moss and lichen
 }
 
 
@@ -108,42 +88,6 @@ def preprocess_landcover(raw_landcover, reference_raster, output_landcover):
             )
 
     return Path(output_landcover)
-
-
-def create_roughness(landcover_path, output_path, roughness_values=None):
-    """
-    Convert ESA WorldCover classes to surface roughness length.
-
-    Lead author: Sam Q.
-    Not yet tested individually.
-
-    Values are preliminary and should be reviewed before
-    use in a physical wind model.
-    """
-    if roughness_values is None:
-        roughness_values = ROUGHNESS_VALUES
-
-    with rasterio.open(landcover_path) as src:
-        landcover = src.read(1)
-        valid = src.read_masks(1) > 0
-
-        roughness = np.full(landcover.shape, -9999, dtype=np.float32)
-
-        for category, value in roughness_values.items():
-            roughness[valid & (landcover == category)] = value
-
-        unknown = valid & (roughness == -9999)
-        if np.any(unknown):
-            classes = np.unique(landcover[unknown])
-            raise ValueError(f"Unmapped landcover classes: {classes.tolist()}")
-
-        profile = src.profile.copy()
-        profile.update(dtype="float32", nodata=-9999, count=1)
-
-        with rasterio.open(output_path, "w", **profile) as dst:
-            dst.write(roughness, 1)
-
-    return Path(output_path)
 
 
 def validate_inputs(dem_path, landcover_path, roughness_path):
@@ -374,10 +318,6 @@ def sample_wind_at_points(vel_raster, ang_raster, points):
 # Function 3: slope, aspect and landscape-file preparation
 # (lead author: Teo)
 
-# FlamMap landscape band order: elevation, slope, aspect, fuel
-# model (here the surface-roughness layer) and canopy cover.
-LANDSCAPE_BANDS = ("elevation", "slope", "aspect", "roughness", "canopy")
-
 
 def slope_and_aspect(dem_path):
     """
@@ -393,7 +333,6 @@ def slope_and_aspect(dem_path):
     slope_path = "tempSlope.tif"
     aspect_path = "tempAspect.tif"
 
-    # print("Creating slope and aspect rasters from DEM")#print statment
     # using gdal.DEMProcessing to calculate values from DEM
     gdal.DEMProcessing(slope_path, dem_path, "slope", slopeFormat="degree")
     gdal.DEMProcessing(aspect_path, dem_path, "aspect")
@@ -412,8 +351,6 @@ def fuel_and_canopy_rasters(dem_path, fuel_model_value, canopy_value):
     DEM's grid. Returns (fuel_path, cover_path, width, height), where width
     and height are the grid size in pixels.
     """
-    # print statment optional #print("Generating default Fuel Model and Canopy Cover rasters...")
-
     # Extract spatial grid parameters from DEM
     dem_ds = gdal.Open(dem_path)
     geotransform = dem_ds.GetGeoTransform()
@@ -544,107 +481,6 @@ AREA_EPSG = {
 }
 
 
-# Part 4: Andrew
-
-
-def write_wind_conditions(output_csv):
-    """
-    Write the table of wind conditions for the lookup table.
-
-    Lead author: Andrew
-
-    Produces 16 directions by 8 speeds (128 rows) with the
-    columns combo_id, direction_index, wind_direction_deg
-    and wind_speed_ms.
-    """
-    rows = []
-    combo_id = 1
-    for direction_index, direction in enumerate(WIND_DIRECTIONS):
-        for speed in WIND_SPEEDS:
-            rows.append(
-                {
-                    "combo_id": combo_id,
-                    "direction_index": direction_index,
-                    "wind_direction_deg": direction,
-                    "wind_speed_ms": speed,
-                }
-            )
-            combo_id += 1
-
-    pd.DataFrame(rows).to_csv(output_csv, index=False)
-
-    return Path(output_csv)
-
-
-def format_lookup_table(sample_csv, output_csv, src_epsg):
-    """
-    Build the deposition lookup table from a Sample export.
-
-    Lead author: Andrew
-
-    The Sample export is wide, with one velocity and one angle
-    column per wind condition. This reshapes it to one row per
-    point per (direction, speed), computes relative (ur) and
-    inverse-relative (dp) wind speed, and projects X / Y to
-    latitude and longitude.
-
-    Output columns: point_ID, Lat, Lon, d, u, dr, ur, dp.
-    """
-    df = pd.read_csv(sample_csv)
-    df.columns = [c.lstrip("\\ufeff") for c in df.columns]
-
-    # Drop any derived flag column (e.g. '..._vel_tif')
-    df = df.drop(columns=[c for c in df.columns if c.endswith("_vel_tif")])
-
-    # Stable point identifier
-    df.insert(0, "point_ID", range(1, len(df) + 1))
-
-    # Wide to long on the velocity and angle columns
-    value_cols = [
-        c
-        for c in df.columns
-        if c.endswith("_Wind_Speed") or c.endswith("_Wind_Direction")
-    ]
-    long = df.melt(
-        id_vars=["point_ID", "X", "Y"],
-        value_vars=value_cols,
-        var_name="raster",
-        value_name="value",
-    )
-
-    # Parse direction, speed and variable from the raster name,
-    # e.g. '..._fixed_270_6_120m_vel_...' gives 270, 6, vel
-    long[["d", "u", "var"]] = long["raster"].str.extract(
-        r"_(\d+)_(\d+)_\d+m_(vel|ang)_"
-    )
-    long = long.dropna(subset=["d", "u", "var"])
-    long["d"] = long["d"].astype(int)
-    long["u"] = long["u"].astype(int)
-
-    # Long to wide: local speed and direction per point and condition
-    wide = long.pivot(
-        index=["point_ID", "X", "Y", "d", "u"], columns="var", values="value"
-    ).reset_index()
-    wide = wide.rename(columns={"vel": "local_speed", "ang": "dr"})
-
-    # Relative and inverse-relative wind speed (deposition proxy)
-    wide["ur"] = wide["local_speed"] / wide["u"]
-    wide["dp"] = 1.0 / wide["ur"].replace(0, np.nan)
-
-    # Project X / Y to WGS84 latitude and longitude
-    transformer = Transformer.from_crs(src_epsg, "EPSG:4326", always_xy=True)
-    lon, lat = transformer.transform(wide["X"].to_numpy(), wide["Y"].to_numpy())
-    wide["Lat"] = lat
-    wide["Lon"] = lon
-
-    columns = ["point_ID", "Lat", "Lon", "d", "u", "dr", "ur", "dp"]
-    lookup = wide[columns].sort_values(["d", "u", "point_ID"])
-
-    lookup.to_csv(output_csv, index=False)
-
-    return Path(output_csv)
-
-
 def read_points(points_file):
     """
     Read the points of interest for the lookup table.
@@ -695,8 +531,6 @@ def build_lookup_table(
 
     Output columns: point_ID, Lat, Lon, d, u, dr, ur, dp.
     """
-    print("start of function. \n")
-
     if area_name not in AREAS_OF_INTEREST:
         raise ValueError(f"Unknown area: {area_name}")
     if src_epsg is None:
@@ -710,8 +544,6 @@ def build_lookup_table(
     # class is only meaningful for a plain DEM.
     if Path(elevation_file).suffix.lower() == ".lcp":
         vegetation = None
-
-    print("gone through primary ifs. \n")
 
     if points is None:
         if points_file is None:
@@ -743,9 +575,6 @@ def build_lookup_table(
                         "local_speed": rec["local_speed"],
                     }
                 )
-        print(f"going through for {direction} \n")
-
-    print("out of the for loop. \n")
     table = pd.DataFrame(rows)
 
     # Relative and inverse-relative wind speed (deposition proxy)
@@ -761,8 +590,6 @@ def build_lookup_table(
     columns = ["point_ID", "Lat", "Lon", "d", "u", "dr", "ur", "dp"]
     lookup = table[columns].sort_values(["d", "u", "point_ID"])
     lookup.to_csv(output_csv, index=False)
-
-    print("ready to return. \n")
 
     return Path(output_csv)
 
@@ -1009,13 +836,3 @@ if __name__ == "__main__":
         print(f"  Lookup table written: {output_csv}")
 
     print("\nDone.")
-
-    # Alternative (no WindNinja): build the table from a pre-exported
-    # ArcGIS Sample CSV instead of the live pipeline.
-    #
-    # write_wind_conditions(FOLDER / "wind_conditions_input.csv")
-    # format_lookup_table(
-    #     FOLDER / "Sample_Dawson_export.csv",
-    #     FOLDER / "Dawson_LookupTable.csv",
-    #     "EPSG:32607",
-    # )
