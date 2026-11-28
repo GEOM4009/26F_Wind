@@ -148,8 +148,9 @@ def create_roughness(landcover_path, output_path, roughness_values=None):
 
 def validate_inputs(dem_path, landcover_path, roughness_path):
     """
-    Check CRS, resolution, dimensions, grid alignment
-    and missing pixels for three input rasters.
+    Check CRS, resolution, dimensions, grid alignment and missing
+    pixels for three input rasters.
+
     Lead author: Sam Q.
     """
     paths = {
@@ -205,7 +206,8 @@ def validate_inputs(dem_path, landcover_path, roughness_path):
 
 def validate_area(area_name, folder=FOLDER):
     """
-    Validate the prepared inputs for Dawson and Ekati.
+    Validate the prepared inputs for a study area.
+
     Lead author: Sam Q.
     """
     if area_name not in AREAS_OF_INTEREST:
@@ -236,7 +238,7 @@ def validate_area(area_name, folder=FOLDER):
 # (lead author: Ali Awde)
 
 # Location of the installed WindNinja command-line executable
-WINDNINJA_CLI = Path(r"C:\Users\teokw\WindNinja-3.12.0\bin\WindNinja_cli.exe")
+WINDNINJA_CLI = Path(r"C:\WindNinja\WindNinja-4.0.0\bin\WindNinja_cli.exe")
 
 print(f"wind ninja: {WINDNINJA_CLI}")
 
@@ -379,19 +381,13 @@ LANDSCAPE_BANDS = ("elevation", "slope", "aspect", "roughness", "canopy")
 
 def slope_and_aspect(dem_path):
     """
-    SUMMARY. Generates a slope and aspect raster and returns both. Derives them from an inputted DEM
+    Generate slope and aspect rasters from a DEM.
 
-    Parameters
-    ----------
-    dem_path : str
-        DESCRIPTION: path to a specified dem
+    Lead author: Teo.
 
-    Returns
-    -------
-    slope_path : TYPE: str
-        DESCRIPTION: string path that contains a calculated slope raster
-    aspect_path : TYPE: str
-        DESCRIPTION: string path that contains a calculated aspect raster
+    Both are derived from dem_path with gdal.DEMProcessing (slope in
+    degrees). Returns the (slope_path, aspect_path) of the two temporary
+    rasters.
     """
 
     slope_path = "tempSlope.tif"
@@ -407,29 +403,14 @@ def slope_and_aspect(dem_path):
 
 def fuel_and_canopy_rasters(dem_path, fuel_model_value, canopy_value):
     """
-    Generates fuel model and canopy cover rasters matching the DEM dimensions.
-    Returns the file paths, width, and height that will be used to stack into multi-band TIF later.
+    Generate uniform fuel-model and canopy-cover rasters for a DEM.
 
-    Parameters
-    ----------
-    dem_path : TYPE: str
-        DESCRIPTION: path to specified DEM
-    fuel_model_value : TYPE: int
-        DESCRIPTION: Represents the Anderson 13 fuel model that is best fit for Dawson City (10)
-    canopy_value : TYPE: int
-        DESCRIPTION: an estimated canopy cover value for the AOI (35%)
+    Lead author: Teo.
 
-    Returns
-    -------
-    fuel_path : TYPE: str
-        DESCRIPTION: path to raster
-    cover_path : TYPE: str
-        DESCRIPTION: path to raster
-    width : TYPE: int
-        DESCRIPTION: grid width in pixels
-    height : TYPE: int
-        DESCRIPTION: grid hieght in pixels
-        these are returned in a tuple (fuel_path, cover_path, width, height)
+    fuel_model_value is the Anderson 13 fuel model and canopy_value the
+    canopy cover percent; each is written as a constant layer matching the
+    DEM's grid. Returns (fuel_path, cover_path, width, height), where width
+    and height are the grid size in pixels.
     """
     # print statment optional #print("Generating default Fuel Model and Canopy Cover rasters...")
 
@@ -477,33 +458,14 @@ def stack_to_tif(
     output_tif="temp_multiband.tif",
 ):
     """
-    Stacks all individual raster layers into a single multi-band GeoTIFF.
-    Returns the path to the multi-band temporary GeoTIFF.
+    Stack the terrain layers into a single multi-band GeoTIFF.
 
-    Parameters
-    ----------
-    dem : TYPE: str
-        DESCRIPTION: file path to elevation raster
-    slope : TYPE: str
-        DESCRIPTION: file path to slope raster
-    aspect : TYPE: str
-        DESCRIPTION: File path to aspect raster
-    fuel_model : TYPE:str
-        DESCRIPTION: file path to fuel model raster
-    canopy : TYPE: str
-        DESCRIPTION: file path to raster
-    width : TYPE: int
-        DESCRIPTION: grid width in pixels
-    hieght : TYPE: int
-        DESCRIPTION: grid height in pixels
-    output_tif : TYPE, optional
-        DESCRIPTION. The default is "temp_multiband.tif".
+    Lead author: Teo.
 
-    Returns
-    -------
-    outpu_tif
-    TYPE: str
-        DESCRIPTION: file path to multiband GeoTIFF container
+    The bands are written in the FlamMap order elevation, slope, aspect,
+    fuel model and canopy cover, using the DEM's georeferencing; width and
+    height are the grid size in pixels. Returns the path to the multi-band
+    GeoTIFF (default "temp_multiband.tif").
     """
     print("Stacking bands into a multi-band GeoTIFF...")
     driver = gdal.GetDriverByName("GTiff")
@@ -544,20 +506,13 @@ def stack_to_tif(
 
 def to_lcp(multiband_path, lcp_output="landscape_output.lcp"):
     """
-    Translates a multi-band GeoTIFF directly into a LCP binary file.
-    Returns the path to the final .lcp file.
+    Convert a multi-band GeoTIFF into a FlamMap LCP file.
 
-    Parameters
-    ----------
-    multiband_path : TYPE: str
-        DESCRIPTION: file path to multi-band temporary GeoTIFF file
-    lcp_output : TYPE, optional
-        DESCRIPTION. The default is "landscape_output.lcp".
+    Lead author: Teo.
 
-    Returns
-    -------
-    TYPE: str
-        DESCRIPTION: the absolute file path to sucessfully generated '.lcp' file
+    Uses GDAL's LCP driver to translate multiband_path into lcp_output
+    (default "landscape_output.lcp"). Returns the absolute path to the
+    generated .lcp file.
     """
     print("Converting multi-band GeoTIFF to FlamMap LCP format...")
     multiband_src = gdal.Open(multiband_path)
@@ -709,8 +664,9 @@ def read_points(points_file):
 
 def build_lookup_table(
     area_name,
-    points_file,
     output_csv,
+    points_file=None,
+    points=None,
     elevation_file=None,
     vegetation="grass",
     mesh_resolution=120,
@@ -753,11 +709,14 @@ def build_lookup_table(
     # An .lcp already carries surface roughness, so a vegetation
     # class is only meaningful for a plain DEM.
     if Path(elevation_file).suffix.lower() == ".lcp":
-        vegetation = final_lcp
+        vegetation = None
 
     print("gone through primary ifs. \n")
 
-    points = read_points(points_file)
+    if points is None:
+        if points_file is None:
+            raise ValueError("build_lookup_table needs either points or points_file")
+        points = read_points(points_file)
 
     # Step 1-2: run WindNinja for each wind condition and sample the
     # fine-scale wind at every point of interest.
@@ -808,45 +767,172 @@ def build_lookup_table(
     return Path(output_csv)
 
 
-if __name__ == "__main__":
-    # Function 1 (Sam Q): validate the prepared inputs
+# ---------------------------------------------------------------------------
+# Interactive command-line driver (lead author: Andrew Uschenko)
+# ---------------------------------------------------------------------------
+
+# Landscape values WindNinja cannot derive from the DEM. These defaults are
+# placeholders for Dawson (boreal spruce / mixedwood); the prompt lets the
+# user override them for each study area.
+DEFAULT_FUEL_MODEL = 10  # Anderson 13 fuel model
+DEFAULT_CANOPY_COVER = 35  # percent
+
+
+def prompt_points():
+    """
+    Ask the user for points of interest at the command line.
+
+    Lead author: Andrew Uschenko.
+
+    Coordinates are entered as 'lat, lon' in WGS84 (EPSG:4326), one pair
+    per line; a blank line ends input. Returns a list of (lat, lon) tuples.
+    """
+    print("\nEnter points of interest as 'lat, lon' (WGS84 decimal degrees).")
+    print("One point per line; press Enter on an empty line to finish.")
+
+    points = []
+    while True:
+        line = input("  lat, lon > ").strip()
+        if not line:
+            break
+        parts = line.replace(",", " ").split()
+        if len(parts) != 2:
+            print("    Please enter exactly two numbers: latitude then longitude.")
+            continue
+        try:
+            lat, lon = float(parts[0]), float(parts[1])
+        except ValueError:
+            print("    Could not read those as numbers; try again.")
+            continue
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            print("    Out of range (lat -90..90, lon -180..180); try again.")
+            continue
+        points.append((lat, lon))
+
+    return points
+
+
+def assign_points_to_areas(points_latlon, folder=FOLDER):
+    """
+    Sort (lat, lon) points into study areas by geographic extent.
+
+    Lead author: Andrew Uschenko.
+
+    Each point is projected into every area's CRS and tested against that
+    area's DEM extent. Returns (assigned, unassigned): assigned maps an
+    area name to a list of (x, y) in that area's projected CRS, and
+    unassigned is the list of (lat, lon) that fell inside no area.
+    """
+    # Pre-compute each area's extent and a lat/lon -> projected transformer.
+    extents = {}
+    for area, files in AREAS_OF_INTEREST.items():
+        with rasterio.open(folder / files["dem"]) as src:
+            bounds = src.bounds
+        transformer = Transformer.from_crs("EPSG:4326", AREA_EPSG[area], always_xy=True)
+        extents[area] = (bounds, transformer)
+
+    assigned = {area: [] for area in AREAS_OF_INTEREST}
+    unassigned = []
+
+    for lat, lon in points_latlon:
+        placed = False
+        for area, (bounds, transformer) in extents.items():
+            x, y = transformer.transform(lon, lat)
+            if bounds.left <= x <= bounds.right and bounds.bottom <= y <= bounds.top:
+                assigned[area].append((x, y))
+                placed = True
+        if not placed:
+            unassigned.append((lat, lon))
+
+    return assigned, unassigned
+
+
+def area_extent_latlon(area, folder=FOLDER):
+    """
+    Return (lat_min, lat_max, lon_min, lon_max) of an area's DEM in WGS84.
+
+    Lead author: Andrew Uschenko.
+
+    The DEM is in a projected (UTM) CRS; its four corners are reprojected
+    to WGS84 and the min/max taken, so the box edges' slight curvature is
+    accounted for.
+    """
+    with rasterio.open(folder / AREAS_OF_INTEREST[area]["dem"]) as src:
+        b = src.bounds
+        crs = src.crs
+    transformer = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+    corners = [
+        (b.left, b.bottom),
+        (b.left, b.top),
+        (b.right, b.bottom),
+        (b.right, b.top),
+    ]
+    lonlat = [transformer.transform(x, y) for x, y in corners]
+    lons = [p[0] for p in lonlat]
+    lats = [p[1] for p in lonlat]
+    return min(lats), max(lats), min(lons), max(lons)
+
+
+def print_area_extents(folder=FOLDER):
+    """Show the valid decimal-degree range for each study area."""
+    print("\nStudy-area extents (WGS84 decimal degrees) - points must fall inside:")
     for area in AREAS_OF_INTEREST:
-        validate_area(area)
+        lat0, lat1, lon0, lon1 = area_extent_latlon(area, folder)
+        print(f"  {area}: lat {lat0:.5f} .. {lat1:.5f}, lon {lon0:.5f} .. {lon1:.5f}")
 
-    # Function 2 (Ali): run WindNinja for one wind condition and sample
-    # the fine-scale wind at the points of interest. Requires WindNinja
-    # to be installed; coordinates are in the raster CRS (EPSG:32607).
-    # A plain DEM needs a vegetation class; an .lcp does not.
-    #
-    vel, ang = run_windninja(
-        FOLDER / "Dawson_DEM_12km_fixed.tif",
-        270,
-        6,
-        FOLDER / "windninja_output",
-        vegetation="grass"
+
+def prompt_int(prompt_text, default):
+    """Prompt for an integer; a blank line accepts the default."""
+    while True:
+        raw = input(prompt_text).strip()
+        if not raw:
+            return default
+        try:
+            return int(raw)
+        except ValueError:
+            print("    Please enter a whole number (or Enter for the default).")
+
+
+def prompt_landscape_values(area):
+    """
+    Ask for the landscape values WindNinja cannot derive from the DEM.
+
+    Lead author: Andrew Uschenko.
+
+    The DEM supplies elevation, slope and aspect. The fuel model
+    (Anderson 13) and canopy cover (percent) are not derivable from
+    terrain and must be supplied per study area. Returns
+    (fuel_model, canopy_cover).
+    """
+    print(f"\nLandscape values for {area} (not derived from the DEM):")
+    fuel_model = prompt_int(
+        f"  Enter an Anderson-13 fuel model value [default={DEFAULT_FUEL_MODEL}]: ",
+        DEFAULT_FUEL_MODEL,
     )
-    print(sample_wind_at_points(vel, ang, [(576587.0, 7104808.0)]))
+    canopy_cover = prompt_int(
+        f"  Enter a canopy cover percentage, 0-100 [default={DEFAULT_CANOPY_COVER}]: ",
+        DEFAULT_CANOPY_COVER,
+    )
+    return fuel_model, canopy_cover
 
-    # Function 3 (Teo): derive slope and aspect from the DEM and stack
-    # the terrain layers into the landscape file that WindNinja reads
-    # (Function 2) in place of a plain DEM.
-    #
 
-    dem_path = FOLDER / "Dawson_DEM_12km_fixed.tif"
-    # Estimated Canopy cover in AOI (35%)
-    default_canopy_cover = 35
-    # set default fuel model to 10
-    default_fuel_model = 10  # this fuel model best fit for spruce and boreal mixedwood (Most common in Dawson City)
+def build_landscape(area, fuel_model, canopy_cover, folder=FOLDER):
+    """
+    Build a FlamMap landscape (.lcp) file for one study area (Function 3).
 
-    # 1. Run topographic processing
+    Lead author: Teo (slope/aspect/stack/LCP)
+
+    Runs the Function 3 pipeline on the area's DEM: derives slope and
+    aspect, generates uniform fuel-model and canopy-cover layers, stacks
+    the five bands and converts to .lcp. Temporary rasters are removed.
+    Returns the absolute path to the .lcp file.
+    """
+    dem_path = str(folder / AREAS_OF_INTEREST[area]["dem"])
+
     slope_file, aspect_file = slope_and_aspect(dem_path)
-
-    # 2. Generate synthetic default layers and capture dimensions
     fuel_file, cover_file, grid_width, grid_height = fuel_and_canopy_rasters(
-        dem_path, default_fuel_model, default_canopy_cover
+        dem_path, fuel_model, canopy_cover
     )
-
-    # 3. Stack all layers into a multi-band container
     multiband_file = stack_to_tif(
         dem=dem_path,
         slope=slope_file,
@@ -856,35 +942,73 @@ if __name__ == "__main__":
         width=grid_width,
         hieght=grid_height,
     )
+    lcp_path = to_lcp(multiband_file, str(folder / f"{area}_landscape.lcp"))
 
-    # 4. Translate to final FlamMap format
-    # final_lcp = to_lcp(multiband_file)
-    
-    final_lcp = to_lcp(multiband_file, FOLDER / "Dawson_landscape.lcp")
-    
-    # 5. Clean up intermediate temporary files
-    print("Cleaning up temporary intermediate files...")
-    temp_files = [slope_file, aspect_file, fuel_file, cover_file, multiband_file]
-    for temp_file in temp_files:
+    for temp_file in [slope_file, aspect_file, fuel_file, cover_file, multiband_file]:
         if os.path.exists(temp_file):
             os.remove(temp_file)
 
-    print(f"Successfully generated FlamMap landscape file: {final_lcp}")
+    return lcp_path
 
-    print("landscape file created. ")
 
-    # Function 4 (Andrew): build the full lookup table. This runs
-    # WindNinja for all 128 wind conditions (Function 2, Ali) and
-    # computes ur / dp. points_file is a CSV of
-    # X / Y in the area CRS. Narrow directions/speeds for a quick test.
-    #
-    build_lookup_table(
-        "Dawson",
-        FOLDER / "Dawson_points.csv",
-        FOLDER / "Dawson_LookupTable.csv",
-        elevation_file=final_lcp,
-    )
-    print("lookup table created. ")
+if __name__ == "__main__":
+    # 1. Collect the points of interest interactively (Function 4, Andrew).
+    print_area_extents()
+    points_latlon = prompt_points()
+    if not points_latlon:
+        print("No points entered; nothing to calculate.")
+        raise SystemExit(0)
+
+    # 2. Sort the points into study areas by geographic extent.
+    assigned, unassigned = assign_points_to_areas(points_latlon)
+
+    for lat, lon in unassigned:
+        message = f"Point ({lat}, {lon}) is outside every AOI extent - skipped."
+        # Common western-hemisphere slip: longitude entered without its minus sign.
+        flipped, _ = assign_points_to_areas([(lat, -lon)])
+        hit = [a for a, pts in flipped.items() if pts]
+        if hit:
+            message += f"  (Did you mean lon {-lon}? That lands inside {hit[0]}.)"
+        print(message)
+
+    active_areas = [area for area, pts in assigned.items() if pts]
+    if not active_areas:
+        print("No points fell inside any AOI; nothing to calculate.")
+        raise SystemExit(0)
+
+    print("\nPoints per study area:")
+    for area in AREAS_OF_INTEREST:
+        print(f"  {area}: {len(assigned[area])}")
+
+    # 3. Process only the AOIs that received at least one point.
+    for area in active_areas:
+        print(f"\n===== Processing {area} =====")
+
+        # Function 1 (Sam Q): sanity-check the prepared inputs, if present.
+        try:
+            validate_area(area)
+        except FileNotFoundError as exc:
+            print(f"  Skipping input validation: {exc}")
+
+        # Function 3 (Teo): landscape values the DEM cannot supply, then
+        # build this area's .lcp so WindNinja derives gridded roughness.
+        fuel_model, canopy_cover = prompt_landscape_values(area)
+        lcp_path = build_landscape(area, fuel_model, canopy_cover)
+        print(f"  Landscape file: {lcp_path}")
+
+        # Function 4 (Andrew) + Function 2 (Ali): run WindNinja for all
+        # 128 wind conditions from the .lcp and build the lookup table.
+        output_csv = FOLDER / f"{area}_LookupTable.csv"
+        build_lookup_table(
+            area,
+            output_csv,
+            points=assigned[area],
+            elevation_file=lcp_path,
+            src_epsg=AREA_EPSG[area],
+        )
+        print(f"  Lookup table written: {output_csv}")
+
+    print("\nDone.")
 
     # Alternative (no WindNinja): build the table from a pre-exported
     # ArcGIS Sample CSV instead of the live pipeline.
