@@ -150,9 +150,31 @@ def validate_inputs(dem_path, landcover_path, roughness_path):
 
 def validate_area(area_name, folder=FOLDER):
     """
-    Validate the prepared inputs for a study area.
+    Check grid alignment and missing pixels for a study area's input rasters.
 
     Lead author: Sam Q.
+
+    Parameters
+    ----------
+    area_name : str
+        Study area name: "Dawson" or "Ekati".
+    folder : pathlib.Path, optional
+        Folder containing the prepared DEM, land cover, and roughness
+        rasters. Defaults to the project's data folder.
+
+    Returns
+    -------
+    dict
+        Validation results for each raster, including grid alignment,
+        missing-pixel count, CRS, dimensions, and resolution. Also includes
+        the overall alignment and readiness flags.
+
+    Raises
+    ------
+    ValueError
+        If the study area name is unknown.
+    FileNotFoundError
+        If a required raster is missing.
     """
     if area_name not in AREAS_OF_INTEREST:
         raise ValueError(f"Unknown area: {area_name}")
