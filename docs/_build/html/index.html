@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Wind Deposition Project &#8212; Wind Deposition Project 1.0 documentation</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=5ecbeea2" />
+    <link rel="stylesheet" type="text/css" href="_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=27fed22d" />
+    <script src="_static/documentation_options.js?v=f2a433a1"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+   
+  <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="wind-deposition-project">
+<h1>Wind Deposition Project<a class="headerlink" href="#wind-deposition-project" title="Link to this heading">¶</a></h1>
+<p>GEOM 4009 - Custom Geomatics Applications
+Carleton University</p>
+<section id="project-overview">
+<h2>Project Overview<a class="headerlink" href="#project-overview" title="Link to this heading">¶</a></h2>
+<p>This project uses WindNinja to simulate local wind conditions
+and calculate relative deposition potential.</p>
+</section>
+<section id="module-calculate_deposition_updated">
+<span id="python-function-documentation"></span><h2>Python Function Documentation<a class="headerlink" href="#module-calculate_deposition_updated" title="Link to this heading">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.area_extent_latlon">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">area_extent_latlon</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WindowsPath('C:/Users/Ali/OneDrive/Documents/GitHub/26F_Wind/data')</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.area_extent_latlon" title="Link to this definition">¶</a></dt>
+<dd><p>Return (lat_min, lat_max, lon_min, lon_max) of an area’s DEM in WGS84.</p>
+<p>Lead author: Andrew Uschenko.</p>
+<p>The DEM is in a projected (UTM) CRS; its four corners are reprojected
+to WGS84 and the min/max taken, so the box edges’ slight curvature is
+accounted for.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.assign_points_to_areas">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">assign_points_to_areas</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points_latlon</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WindowsPath('C:/Users/Ali/OneDrive/Documents/GitHub/26F_Wind/data')</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.assign_points_to_areas" title="Link to this definition">¶</a></dt>
+<dd><p>Sort (lat, lon) points into study areas by geographic extent.</p>
+<p>Lead author: Andrew Uschenko.</p>
+<p>Each point is projected into every area’s CRS and tested against that
+area’s DEM extent. Returns (assigned, unassigned): assigned maps an
+area name to a list of (x, y) in that area’s projected CRS, and
+unassigned is the list of (lat, lon) that fell inside no area.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.build_landscape">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">build_landscape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fuel_model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">canopy_cover</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WindowsPath('C:/Users/Ali/OneDrive/Documents/GitHub/26F_Wind/data')</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.build_landscape" title="Link to this definition">¶</a></dt>
+<dd><p>Build a FlamMap landscape (.lcp) file for one study area (Function 3).</p>
+<p>Lead author: Teo (slope/aspect/stack/LCP)</p>
+<p>Runs the Function 3 pipeline on the area’s DEM: derives slope and
+aspect, generates uniform fuel-model and canopy-cover layers, stacks
+the five bands and converts to .lcp. Temporary rasters are removed.
+Returns the absolute path to the .lcp file.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.build_lookup_table">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">build_lookup_table</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_csv</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">points_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">points</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elevation_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vegetation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'grass'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mesh_resolution</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">120</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">src_epsg</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">directions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0,</span> <span class="pre">23,</span> <span class="pre">46,</span> <span class="pre">69,</span> <span class="pre">92,</span> <span class="pre">115,</span> <span class="pre">138,</span> <span class="pre">161,</span> <span class="pre">184,</span> <span class="pre">207,</span> <span class="pre">230,</span> <span class="pre">253,</span> <span class="pre">276,</span> <span class="pre">299,</span> <span class="pre">322,</span> <span class="pre">345)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">speeds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(1,</span> <span class="pre">2,</span> <span class="pre">4,</span> <span class="pre">6,</span> <span class="pre">8,</span> <span class="pre">10,</span> <span class="pre">12,</span> <span class="pre">14)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WindowsPath('C:/Users/Ali/OneDrive/Documents/GitHub/26F_Wind/data')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">windninja_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.build_lookup_table" title="Link to this definition">¶</a></dt>
+<dd><p>Generate the full AOI lookup table.</p>
+<p>Lead author: Andrew Uschenko.</p>
+<p>For every wind condition (16 directions by 8 speeds = 128 runs)
+this runs WindNinja (Function 2, Ali), samples the fine-scale
+velocity and angle rasters at the points of interest, then
+computes relative (ur) and inverse-relative (dp) wind speed.
+X / Y are projected to latitude and longitude.</p>
+<p>elevation_file defaults to the study area’s DEM, in which case a
+vegetation class (grass, brush or trees) is used; pass an .lcp
+landscape file instead to carry gridded roughness, and vegetation
+is then ignored. directions and speeds can be narrowed for a
+quick test run.</p>
+<p>Output columns: point_ID, Lat, Lon, d, u, dr, ur, dp.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.fuel_and_canopy_rasters">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">fuel_and_canopy_rasters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dem_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fuel_model_value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">canopy_value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.fuel_and_canopy_rasters" title="Link to this definition">¶</a></dt>
+<dd><p>Generate uniform fuel-model and canopy-cover rasters for a DEM.</p>
+<p>Lead author: Teo.</p>
+<p>fuel_model_value is the Anderson 13 fuel model and canopy_value the
+canopy cover percent; each is written as a constant layer matching the
+DEM’s grid. Returns (fuel_path, cover_path, width, height), where width
+and height are the grid size in pixels.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.preprocess_dem">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">preprocess_dem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">raw_dem</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference_raster</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_dem</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.preprocess_dem" title="Link to this definition">¶</a></dt>
+<dd><p>Reproject a DEM to match a reference raster.</p>
+<p>Lead author: Sam Q.
+Not yet tested individually with raw inputs.</p>
+<p>The reference determines the output CRS, extent,
+resolution and pixel alignment.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.preprocess_landcover">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">preprocess_landcover</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">raw_landcover</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference_raster</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_landcover</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.preprocess_landcover" title="Link to this definition">¶</a></dt>
+<dd><p>Align categorical landcover data with a reference raster.</p>
+<p>Lead author: Sam Q.
+Not yet tested individually with raw inputs.</p>
+<p>Nearest-neighbour resampling preserves landcover classes.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.print_area_extents">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">print_area_extents</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WindowsPath('C:/Users/Ali/OneDrive/Documents/GitHub/26F_Wind/data')</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.print_area_extents" title="Link to this definition">¶</a></dt>
+<dd><p>Show the valid decimal-degree range for each study area.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.prompt_int">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">prompt_int</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prompt_text</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.prompt_int" title="Link to this definition">¶</a></dt>
+<dd><p>Prompt for an integer; a blank line accepts the default.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.prompt_landscape_values">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">prompt_landscape_values</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.prompt_landscape_values" title="Link to this definition">¶</a></dt>
+<dd><p>Ask for the landscape values WindNinja cannot derive from the DEM.</p>
+<p>Lead author: Andrew Uschenko.</p>
+<p>The DEM supplies elevation, slope and aspect. The fuel model
+(Anderson 13) and canopy cover (percent) are not derivable from
+terrain and must be supplied per study area. Returns
+(fuel_model, canopy_cover).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.prompt_points">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">prompt_points</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.prompt_points" title="Link to this definition">¶</a></dt>
+<dd><p>Ask the user for points of interest at the command line.</p>
+<p>Lead author: Andrew Uschenko.</p>
+<p>Coordinates are entered as ‘lat, lon’ in WGS84 (EPSG:4326), one pair
+per line; a blank line ends input. Returns a list of (lat, lon) tuples.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.read_points">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">read_points</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points_file</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.read_points" title="Link to this definition">¶</a></dt>
+<dd><p>Read the points of interest for the lookup table.</p>
+<p>Lead author: Andrew Uschenko.</p>
+<p>points_file is a CSV with X and Y columns in the study area’s
+projected CRS (the same projection as the WindNinja rasters).
+Returns a list of (x, y) tuples.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.run_windninja">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">run_windninja</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">elevation_file</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">speed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">windninja_cli</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WindowsPath('C:/WindNinja/WindNinja-4.0.0/bin/WindNinja_cli.exe')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mesh_resolution</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">120</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_height</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vegetation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.run_windninja" title="Link to this definition">¶</a></dt>
+<dd><p>Run a domain-average WindNinja simulation.</p>
+<p>Lead author: Ali Awde.</p>
+<p>elevation_file is a landscape (.lcp) file, so WindNinja derives
+gridded surface roughness from the terrain; a plain DEM can be
+used instead by passing a vegetation class (grass, brush or
+trees). The run uses the conservation-of-mass solver with a
+single domain-average wind (direction in degrees, speed in m/s)
+and writes ascii speed and direction grids.</p>
+<p>Returns the (velocity, angle) rasters as Path objects.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.sample_wind_at_points">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">sample_wind_at_points</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">vel_raster</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ang_raster</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">points</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.sample_wind_at_points" title="Link to this definition">¶</a></dt>
+<dd><p>Sample local wind speed and direction at points of interest.</p>
+<p>Lead author: Ali Awde.</p>
+<p>points is a sequence of (x, y) coordinates in the raster’s
+projected CRS (the ESRI .asc grids carry no CRS of their own,
+so the coordinates must already match the simulation projection).
+Returns a list of records with the point id, coordinates and the
+sampled local wind speed and direction. Relative and inverse-
+relative wind speed are added later when the lookup table is
+built (Function 4, Andrew).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.slope_and_aspect">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">slope_and_aspect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dem_path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.slope_and_aspect" title="Link to this definition">¶</a></dt>
+<dd><p>Generate slope and aspect rasters from a DEM.</p>
+<p>Lead author: Teo.</p>
+<p>Both are derived from dem_path with gdal.DEMProcessing (slope in
+degrees). Returns the (slope_path, aspect_path) of the two temporary
+rasters.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.stack_to_tif">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">stack_to_tif</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dem</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">slope</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aspect</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fuel_model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">canopy</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hieght</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_tif</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'temp_multiband.tif'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.stack_to_tif" title="Link to this definition">¶</a></dt>
+<dd><p>Stack the terrain layers into a single multi-band GeoTIFF.</p>
+<p>Lead author: Teo.</p>
+<p>The bands are written in the FlamMap order elevation, slope, aspect,
+fuel model and canopy cover, using the DEM’s georeferencing; width and
+height are the grid size in pixels. Returns the path to the multi-band
+GeoTIFF (default “temp_multiband.tif”).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.to_lcp">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">to_lcp</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">multiband_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lcp_output</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'landscape_output.lcp'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.to_lcp" title="Link to this definition">¶</a></dt>
+<dd><p>Convert a multi-band GeoTIFF into a FlamMap LCP file.</p>
+<p>Lead author: Teo.</p>
+<p>Uses GDAL’s LCP driver to translate multiband_path into lcp_output
+(default “landscape_output.lcp”). Returns the absolute path to the
+generated .lcp file.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.validate_area">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">validate_area</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">area_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">WindowsPath('C:/Users/Ali/OneDrive/Documents/GitHub/26F_Wind/data')</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.validate_area" title="Link to this definition">¶</a></dt>
+<dd><p>Validate the prepared inputs for a study area.</p>
+<p>Lead author: Sam Q.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="calculate_deposition_updated.validate_inputs">
+<span class="sig-prename descclassname"><span class="pre">calculate_deposition_updated.</span></span><span class="sig-name descname"><span class="pre">validate_inputs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dem_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">landcover_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">roughness_path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#calculate_deposition_updated.validate_inputs" title="Link to this definition">¶</a></dt>
+<dd><p>Check CRS, resolution, dimensions, grid alignment and missing
+pixels for three input rasters.</p>
+<p>Lead author: Sam Q.</p>
+</dd></dl>
+
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<h1 class="logo"><a href="#">Wind Deposition Project</a></h1>
+
+
+
+
+
+
+
+
+
+<search id="searchbox" style="display: none" role="search">
+    <div class="searchformwrapper">
+    <form class="search" action="search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Search"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script><h3>Navigation</h3>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="#">Documentation overview</a><ul>
+  </ul></li>
+</ul>
+</div>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2026, Ali Awde, Andrew Uschenko, Sam Qiao, Teo Kwindt.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.1.0</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="_sources/index.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>
