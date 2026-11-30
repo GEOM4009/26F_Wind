@@ -34,10 +34,25 @@ def preprocess_dem(raw_dem, reference_raster, output_dem):
     Reproject a DEM to match a reference raster.
 
     Lead author: Sam Q.
-    Not yet tested individually with raw inputs.
 
-    The reference determines the output CRS, extent,
-    resolution and pixel alignment.
+    The reference raster determines the output CRS, extent, resolution and
+    pixel alignment. Bilinear resampling is used for the continuous elevation
+    values.
+
+    Parameters
+    ----------
+    raw_dem : str or pathlib.Path
+        Path to the source DEM to reproject.
+    reference_raster : str or pathlib.Path
+        Raster whose CRS, transform, extent and resolution define the output
+        grid.
+    output_dem : str or pathlib.Path
+        Path to write the reprojected DEM.
+
+    Returns
+    -------
+    pathlib.Path
+        Path to the written DEM.
     """
     with rasterio.open(raw_dem) as src, rasterio.open(reference_raster) as ref:
 
@@ -62,12 +77,27 @@ def preprocess_dem(raw_dem, reference_raster, output_dem):
 
 def preprocess_landcover(raw_landcover, reference_raster, output_landcover):
     """
-    Align categorical landcover data with a reference raster.
+    Align categorical land-cover data with a reference raster.
 
     Lead author: Sam Q.
-    Not yet tested individually with raw inputs.
 
-    Nearest-neighbour resampling preserves landcover classes.
+    Nearest-neighbour resampling is used so the categorical land-cover class
+    values are preserved. Not yet tested individually with raw inputs.
+
+    Parameters
+    ----------
+    raw_landcover : str or pathlib.Path
+        Path to the source land-cover raster.
+    reference_raster : str or pathlib.Path
+        Raster whose CRS, transform, extent and resolution define the output
+        grid.
+    output_landcover : str or pathlib.Path
+        Path to write the aligned land-cover raster.
+
+    Returns
+    -------
+    pathlib.Path
+        Path to the written land-cover raster.
     """
     with rasterio.open(raw_landcover) as src, rasterio.open(reference_raster) as ref:
 
@@ -92,10 +122,35 @@ def preprocess_landcover(raw_landcover, reference_raster, output_landcover):
 
 def validate_inputs(dem_path, landcover_path, roughness_path):
     """
-    Check CRS, resolution, dimensions, grid alignment and missing
-    pixels for three input rasters.
+    Check CRS, resolution, dimensions, grid alignment and missing pixels for
+    three input rasters.
 
     Lead author: Sam Q.
+
+    The DEM defines the reference grid; the land-cover and roughness rasters
+    are compared against it.
+
+    Parameters
+    ----------
+    dem_path : str or pathlib.Path
+        Path to the DEM, which defines the reference CRS, shape, transform and
+        resolution.
+    landcover_path : str or pathlib.Path
+        Path to the land-cover raster to check against the DEM.
+    roughness_path : str or pathlib.Path
+        Path to the roughness raster to check against the DEM.
+
+    Returns
+    -------
+    dict
+        Per-raster results (grid alignment, missing-pixel count, CRS,
+        dimensions and resolution), plus the overall alignment and readiness
+        flags.
+
+    Raises
+    ------
+    FileNotFoundError
+        If any of the three rasters is missing.
     """
     paths = {
         "DEM": Path(dem_path),
@@ -224,14 +279,44 @@ def run_windninja(
 
     Lead author: Ali Awde.
 
-    elevation_file is a landscape (.lcp) file, so WindNinja derives
-    gridded surface roughness from the terrain; a plain DEM can be
-    used instead by passing a vegetation class (grass, brush or
-    trees). The run uses the conservation-of-mass solver with a
-    single domain-average wind (direction in degrees, speed in m/s)
-    and writes ascii speed and direction grids.
+    When elevation_file is a landscape (.lcp) file, WindNinja derives gridded
+    surface roughness from the terrain; a plain DEM can be used instead by
+    passing a vegetation class. The run uses the conservation-of-mass solver
+    with a single domain-average wind and writes ascii speed and direction
+    grids.
 
-    Returns the (velocity, angle) rasters as Path objects.
+    Parameters
+    ----------
+    elevation_file : str or pathlib.Path
+        Landscape (.lcp) file or plain DEM to run the simulation on.
+    direction : int or float
+        Input wind direction in degrees.
+    speed : int or float
+        Input wind speed in metres per second.
+    output_path : str or pathlib.Path
+        Folder to write the WindNinja outputs to; created if needed.
+    windninja_cli : str or pathlib.Path, optional
+        Path to the WindNinja command-line executable. Defaults to
+        WINDNINJA_CLI.
+    mesh_resolution : int, optional
+        Mesh resolution in metres. Defaults to 120.
+    output_height : int, optional
+        Input and output wind height in metres. Defaults to 10.
+    vegetation : {"grass", "brush", "trees"} or None, optional
+        Uniform vegetation class for a plain DEM. Ignored (and should be None)
+        for an .lcp input. Defaults to None.
+
+    Returns
+    -------
+    tuple of pathlib.Path
+        The (velocity, angle) ascii rasters written by WindNinja.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the WindNinja executable is not found.
+    RuntimeError
+        If WindNinja exits with a non-zero status.
     """
     windninja_cli = Path(windninja_cli)
     if not windninja_cli.is_file():
@@ -297,13 +382,30 @@ def sample_wind_at_points(vel_raster, ang_raster, points):
 
     Lead author: Ali Awde.
 
-    points is a sequence of (x, y) coordinates in the raster's
-    projected CRS (the ESRI .asc grids carry no CRS of their own,
-    so the coordinates must already match the simulation projection).
-    Returns a list of records with the point id, coordinates and the
-    sampled local wind speed and direction. Relative and inverse-
-    relative wind speed are added later when the lookup table is
-    built (Function 4, Andrew).
+    The ESRI .asc grids carry no CRS of their own, so the point coordinates
+    must already match the simulation projection. Relative and inverse-relative
+    wind speed are added later when the lookup table is built (Function 4,
+    Andrew).
+
+    Parameters
+    ----------
+    vel_raster : str or pathlib.Path
+        WindNinja velocity (speed) ascii grid.
+    ang_raster : str or pathlib.Path
+        WindNinja angle (direction) ascii grid.
+    points : sequence of tuple of float
+        (x, y) coordinates in the raster's projected CRS.
+
+    Returns
+    -------
+    list of dict
+        One record per point with keys point_ID, X, Y, local_speed and
+        local_dir.
+
+    Raises
+    ------
+    ValueError
+        If a point falls outside the raster extent.
     """
     points = list(points)
 
@@ -347,9 +449,18 @@ def slope_and_aspect(dem_path):
 
     Lead author: Teo.
 
-    Both are derived from dem_path with gdal.DEMProcessing (slope in
-    degrees). Returns the (slope_path, aspect_path) of the two temporary
-    rasters.
+    Both are derived from the DEM with gdal.DEMProcessing, with slope in
+    degrees, and written as temporary GeoTIFFs.
+
+    Parameters
+    ----------
+    dem_path : str or pathlib.Path
+        Path to the DEM to derive slope and aspect from.
+
+    Returns
+    -------
+    tuple of str
+        The (slope_path, aspect_path) of the two temporary rasters.
     """
 
     slope_path = "tempSlope.tif"
@@ -368,10 +479,24 @@ def fuel_and_canopy_rasters(dem_path, fuel_model_value, canopy_value):
 
     Lead author: Teo.
 
-    fuel_model_value is the Anderson 13 fuel model and canopy_value the
-    canopy cover percent; each is written as a constant layer matching the
-    DEM's grid. Returns (fuel_path, cover_path, width, height), where width
-    and height are the grid size in pixels.
+    Each layer is written as a constant raster matching the DEM's grid and
+    georeferencing.
+
+    Parameters
+    ----------
+    dem_path : str or pathlib.Path
+        DEM whose grid and georeferencing the output rasters match.
+    fuel_model_value : int
+        Anderson 13 fuel model value to fill the fuel-model raster.
+    canopy_value : int
+        Canopy cover percentage to fill the canopy-cover raster.
+
+    Returns
+    -------
+    tuple
+        (fuel_path, cover_path, width, height), where fuel_path and cover_path
+        are the raster paths (str) and width and height are the grid size in
+        pixels (int).
     """
     # Extract spatial grid parameters from DEM
     dem_ds = gdal.Open(dem_path)
@@ -413,7 +538,7 @@ def stack_to_tif(
     fuel_model,
     canopy,
     width,
-    hieght,
+    height,
     output_tif="temp_multiband.tif",
 ):
     """
@@ -421,10 +546,32 @@ def stack_to_tif(
 
     Lead author: Teo.
 
-    The bands are written in the FlamMap order elevation, slope, aspect,
-    fuel model and canopy cover, using the DEM's georeferencing; width and
-    height are the grid size in pixels. Returns the path to the multi-band
-    GeoTIFF (default "temp_multiband.tif").
+    The bands are written in the FlamMap order (elevation, slope, aspect, fuel
+    model, canopy cover) using the DEM's georeferencing.
+
+    Parameters
+    ----------
+    dem : str or pathlib.Path
+        Elevation raster (band 1) and source of the georeferencing.
+    slope : str or pathlib.Path
+        Slope raster (band 2).
+    aspect : str or pathlib.Path
+        Aspect raster (band 3).
+    fuel_model : str or pathlib.Path
+        Fuel-model raster (band 4).
+    canopy : str or pathlib.Path
+        Canopy-cover raster (band 5).
+    width : int
+        Grid width in pixels.
+    height : int
+        Grid height in pixels.
+    output_tif : str, optional
+        Path to write the multi-band GeoTIFF. Defaults to "temp_multiband.tif".
+
+    Returns
+    -------
+    str
+        Path to the multi-band GeoTIFF.
     """
     print("Stacking bands into a multi-band GeoTIFF...")
     driver = gdal.GetDriverByName("GTiff")
@@ -446,7 +593,7 @@ def stack_to_tif(
     ]
 
     multiband_ds = driver.Create(
-        output_tif, width, hieght, len(input_layers), gdal.GDT_Int16
+        output_tif, width, height, len(input_layers), gdal.GDT_Int16
     )
     multiband_ds.SetGeoTransform(geotransform)
     multiband_ds.SetProjection(projection)
@@ -469,9 +616,20 @@ def to_lcp(multiband_path, lcp_output="landscape_output.lcp"):
 
     Lead author: Teo.
 
-    Uses GDAL's LCP driver to translate multiband_path into lcp_output
-    (default "landscape_output.lcp"). Returns the absolute path to the
-    generated .lcp file.
+    Uses GDAL's LCP driver to translate the multi-band GeoTIFF into a landscape
+    (.lcp) file.
+
+    Parameters
+    ----------
+    multiband_path : str or pathlib.Path
+        Multi-band GeoTIFF to convert (bands in FlamMap order).
+    lcp_output : str, optional
+        Path to write the .lcp file. Defaults to "landscape_output.lcp".
+
+    Returns
+    -------
+    str
+        Absolute path to the generated .lcp file.
     """
     print("Converting multi-band GeoTIFF to FlamMap LCP format...")
     multiband_src = gdal.Open(multiband_path)
@@ -509,9 +667,23 @@ def read_points(points_file):
 
     Lead author: Andrew Uschenko.
 
-    points_file is a CSV with X and Y columns in the study area's
-    projected CRS (the same projection as the WindNinja rasters).
-    Returns a list of (x, y) tuples.
+    The CSV columns must be in the study area's projected CRS (the same
+    projection as the WindNinja rasters).
+
+    Parameters
+    ----------
+    points_file : str or pathlib.Path
+        CSV file with X and Y columns.
+
+    Returns
+    -------
+    list of tuple of float
+        The (x, y) coordinates.
+
+    Raises
+    ------
+    ValueError
+        If the file does not contain both X and Y columns.
     """
     pts = pd.read_csv(points_file)
     pts.columns = [c.strip().lstrip("﻿") for c in pts.columns]
@@ -539,19 +711,58 @@ def build_lookup_table(
 
     Lead author: Andrew Uschenko.
 
-    For every wind condition (16 directions by 8 speeds = 128 runs)
-    this runs WindNinja (Function 2, Ali), samples the fine-scale
-    velocity and angle rasters at the points of interest, then
-    computes relative (ur) and inverse-relative (dp) wind speed.
-    X / Y are projected to latitude and longitude.
+    For every wind condition (16 directions by 8 speeds = 128 runs) this runs
+    WindNinja (Function 2, Ali), samples the fine-scale velocity and angle
+    rasters at the points of interest, then computes relative (ur) and
+    inverse-relative (dp) wind speed and projects X / Y to latitude and
+    longitude. The output CSV has columns point_ID, Lat, Lon, d, u, dr, ur and
+    dp.
 
-    elevation_file defaults to the study area's DEM, in which case a
-    vegetation class (grass, brush or trees) is used; pass an .lcp
-    landscape file instead to carry gridded roughness, and vegetation
-    is then ignored. directions and speeds can be narrowed for a
-    quick test run.
+    Parameters
+    ----------
+    area_name : str
+        Study area name: "Dawson" or "Ekati".
+    output_csv : str or pathlib.Path
+        Path to write the lookup-table CSV.
+    points_file : str or pathlib.Path, optional
+        CSV of X / Y points, used only when points is not given. Defaults to
+        None.
+    points : sequence of tuple of float, optional
+        (x, y) points in the area's projected CRS. Takes precedence over
+        points_file. Defaults to None.
+    elevation_file : str or pathlib.Path, optional
+        Landscape (.lcp) file or DEM to run WindNinja on. Defaults to the study
+        area's DEM, in which case vegetation is used.
+    vegetation : {"grass", "brush", "trees"}, optional
+        Uniform vegetation class for a plain DEM; ignored when elevation_file
+        is an .lcp. Defaults to "grass".
+    mesh_resolution : int, optional
+        WindNinja mesh resolution in metres. Defaults to 120.
+    src_epsg : str, optional
+        Projected CRS of the points, used to project them to latitude and
+        longitude. Defaults to the study area's CRS.
+    directions : sequence of int, optional
+        Wind directions in degrees. Defaults to WIND_DIRECTIONS; can be
+        narrowed for a quick test run.
+    speeds : sequence of int, optional
+        Wind speeds in metres per second. Defaults to WIND_SPEEDS; can be
+        narrowed for a quick test run.
+    folder : pathlib.Path, optional
+        Project data folder. Defaults to the project's data folder.
+    windninja_dir : str or pathlib.Path, optional
+        Folder for WindNinja outputs. Defaults to a "windninja_output"
+        subfolder of folder.
 
-    Output columns: point_ID, Lat, Lon, d, u, dr, ur, dp.
+    Returns
+    -------
+    pathlib.Path
+        Path to the written lookup-table CSV.
+
+    Raises
+    ------
+    ValueError
+        If the study area name is unknown, or if neither points nor
+        points_file is given.
     """
     if area_name not in AREAS_OF_INTEREST:
         raise ValueError(f"Unknown area: {area_name}")
@@ -633,8 +844,13 @@ def prompt_points():
 
     Lead author: Andrew Uschenko.
 
-    Coordinates are entered as 'lat, lon' in WGS84 (EPSG:4326), one pair
-    per line; a blank line ends input. Returns a list of (lat, lon) tuples.
+    Coordinates are entered as 'lat, lon' in WGS84 (EPSG:4326), one pair per
+    line; a blank line ends input. Invalid lines are reported and re-prompted.
+
+    Returns
+    -------
+    list of tuple of float
+        The entered (lat, lon) pairs.
     """
     print("\nEnter points of interest as 'lat, lon' (WGS84 decimal degrees).")
     print("One point per line; press Enter on an empty line to finish.")
@@ -667,10 +883,23 @@ def assign_points_to_areas(points_latlon, folder=FOLDER):
 
     Lead author: Andrew Uschenko.
 
-    Each point is projected into every area's CRS and tested against that
-    area's DEM extent. Returns (assigned, unassigned): assigned maps an
-    area name to a list of (x, y) in that area's projected CRS, and
-    unassigned is the list of (lat, lon) that fell inside no area.
+    Each point is projected into every area's CRS and tested against that area's
+    DEM extent.
+
+    Parameters
+    ----------
+    points_latlon : sequence of tuple of float
+        (lat, lon) points in WGS84.
+    folder : pathlib.Path, optional
+        Folder containing each area's DEM. Defaults to the project's data
+        folder.
+
+    Returns
+    -------
+    tuple
+        (assigned, unassigned): assigned maps an area name to a list of (x, y)
+        in that area's projected CRS, and unassigned is the list of (lat, lon)
+        that fell inside no area.
     """
     # Pre-compute each area's extent and a lat/lon -> projected transformer.
     extents = {}
@@ -698,13 +927,25 @@ def assign_points_to_areas(points_latlon, folder=FOLDER):
 
 def area_extent_latlon(area, folder=FOLDER):
     """
-    Return (lat_min, lat_max, lon_min, lon_max) of an area's DEM in WGS84.
+    Return the WGS84 extent of an area's DEM.
 
     Lead author: Andrew Uschenko.
 
-    The DEM is in a projected (UTM) CRS; its four corners are reprojected
-    to WGS84 and the min/max taken, so the box edges' slight curvature is
-    accounted for.
+    The DEM is in a projected (UTM) CRS; its four corners are reprojected to
+    WGS84 and the min/max taken, so the box edges' slight curvature is accounted
+    for.
+
+    Parameters
+    ----------
+    area : str
+        Study area name: "Dawson" or "Ekati".
+    folder : pathlib.Path, optional
+        Folder containing the area's DEM. Defaults to the project's data folder.
+
+    Returns
+    -------
+    tuple of float
+        (lat_min, lat_max, lon_min, lon_max) in decimal degrees.
     """
     with rasterio.open(folder / AREAS_OF_INTEREST[area]["dem"]) as src:
         b = src.bounds
@@ -723,7 +964,24 @@ def area_extent_latlon(area, folder=FOLDER):
 
 
 def print_area_extents(folder=FOLDER):
-    """Show the valid decimal-degree range for each study area."""
+    """
+    Show the valid decimal-degree range for each study area.
+
+    Lead author: Andrew Uschenko.
+
+    Prints each area's latitude and longitude bounds so the user knows where
+    entered points must fall.
+
+    Parameters
+    ----------
+    folder : pathlib.Path, optional
+        Folder containing each area's DEM. Defaults to the project's data
+        folder.
+
+    Returns
+    -------
+    None
+    """
     print("\nStudy-area extents (WGS84 decimal degrees) - points must fall inside:")
     for area in AREAS_OF_INTEREST:
         lat0, lat1, lon0, lon1 = area_extent_latlon(area, folder)
@@ -731,7 +989,26 @@ def print_area_extents(folder=FOLDER):
 
 
 def prompt_int(prompt_text, default):
-    """Prompt for an integer; a blank line accepts the default."""
+    """
+    Prompt for an integer at the command line.
+
+    Lead author: Andrew Uschenko.
+
+    Re-prompts until a whole number is entered; a blank line accepts the
+    default.
+
+    Parameters
+    ----------
+    prompt_text : str
+        Text shown at the input prompt.
+    default : int
+        Value returned when the user enters a blank line.
+
+    Returns
+    -------
+    int
+        The entered integer, or default if the line was blank.
+    """
     while True:
         raw = input(prompt_text).strip()
         if not raw:
@@ -748,10 +1025,19 @@ def prompt_landscape_values(area):
 
     Lead author: Andrew Uschenko.
 
-    The DEM supplies elevation, slope and aspect. The fuel model
-    (Anderson 13) and canopy cover (percent) are not derivable from
-    terrain and must be supplied per study area. Returns
-    (fuel_model, canopy_cover).
+    The DEM supplies elevation, slope and aspect. The fuel model (Anderson 13)
+    and canopy cover (percent) are not derivable from terrain and must be
+    supplied per study area.
+
+    Parameters
+    ----------
+    area : str
+        Study area name, shown in the prompt.
+
+    Returns
+    -------
+    tuple of int
+        The (fuel_model, canopy_cover) values entered (or their defaults).
     """
     print(f"\nLandscape values for {area} (not derived from the DEM):")
     fuel_model = prompt_int(
@@ -769,12 +1055,28 @@ def build_landscape(area, fuel_model, canopy_cover, folder=FOLDER):
     """
     Build a FlamMap landscape (.lcp) file for one study area (Function 3).
 
-    Lead author: Teo (slope/aspect/stack/LCP)
+    Lead author: Teo (slope/aspect/stack/LCP).
 
-    Runs the Function 3 pipeline on the area's DEM: derives slope and
-    aspect, generates uniform fuel-model and canopy-cover layers, stacks
-    the five bands and converts to .lcp. Temporary rasters are removed.
-    Returns the absolute path to the .lcp file.
+    Runs the Function 3 pipeline on the area's DEM: derives slope and aspect,
+    generates uniform fuel-model and canopy-cover layers, stacks the five bands
+    and converts to .lcp. Temporary rasters are removed afterwards.
+
+    Parameters
+    ----------
+    area : str
+        Study area name: "Dawson" or "Ekati".
+    fuel_model : int
+        Anderson 13 fuel model value for the fuel-model band.
+    canopy_cover : int
+        Canopy cover percentage for the canopy-cover band.
+    folder : pathlib.Path, optional
+        Folder containing the area's DEM and where the .lcp is written. Defaults
+        to the project's data folder.
+
+    Returns
+    -------
+    str
+        Absolute path to the generated .lcp file.
     """
     dem_path = str(folder / AREAS_OF_INTEREST[area]["dem"])
 
@@ -789,7 +1091,7 @@ def build_landscape(area, fuel_model, canopy_cover, folder=FOLDER):
         fuel_model=fuel_file,
         canopy=cover_file,
         width=grid_width,
-        hieght=grid_height,
+        height=grid_height,
     )
     lcp_path = to_lcp(multiband_file, str(folder / f"{area}_landscape.lcp"))
 
