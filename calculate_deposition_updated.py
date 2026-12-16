@@ -75,6 +75,51 @@ def preprocess_dem(raw_dem, reference_raster, output_dem):
     return Path(output_dem)
 
 
+def preprocess_landcover(raw_landcover, reference_raster, output_landcover):
+    """
+    Align categorical land-cover data with a reference raster.
+
+    Lead author: Sam Q.
+
+    Nearest-neighbour resampling is used so the categorical land-cover class
+    values are preserved. Not yet tested individually with raw inputs.
+
+    Parameters
+    ----------
+    raw_landcover : str or pathlib.Path
+        Path to the source land-cover raster.
+    reference_raster : str or pathlib.Path
+        Raster whose CRS, transform, extent and resolution define the output
+        grid.
+    output_landcover : str or pathlib.Path
+        Path to write the aligned land-cover raster.
+
+    Returns
+    -------
+    pathlib.Path
+        Path to the written land-cover raster.
+    """
+    with rasterio.open(raw_landcover) as src, rasterio.open(reference_raster) as ref:
+
+        profile = ref.profile.copy()
+        profile.update(dtype="uint8", nodata=0, count=1)
+
+        with rasterio.open(output_landcover, "w", **profile) as dst:
+            reproject(
+                source=rasterio.band(src, 1),
+                destination=rasterio.band(dst, 1),
+                src_transform=src.transform,
+                src_crs=src.crs,
+                src_nodata=src.nodata,
+                dst_transform=ref.transform,
+                dst_crs=ref.crs,
+                dst_nodata=0,
+                resampling=Resampling.nearest,
+            )
+
+    return Path(output_landcover)
+
+
 def validate_inputs(dem_path, landcover_path, roughness_path):
     """
     Check CRS, resolution, dimensions, grid alignment and missing pixels for
@@ -90,7 +135,7 @@ def validate_inputs(dem_path, landcover_path, roughness_path):
     dem_path : str or pathlib.Path
         Path to the DEM, which defines the reference CRS, shape, transform and
         resolution.
-    landcover_path : str or pathlib.Path ### REVIEW
+    landcover_path : str or pathlib.Path
         Path to the land-cover raster to check against the DEM.
     roughness_path : str or pathlib.Path
         Path to the roughness raster to check against the DEM.
@@ -210,14 +255,18 @@ def validate_area(area_name, folder=FOLDER):
     return results
 
 
-# Function 2: WindNinja fine-scale wind simulation and sampling
-# (lead author: Ali Awde)
-
 # Location of the installed WindNinja command-line executable
 WINDNINJA_CLI = Path(r"C:\WindNinja\WindNinja-4.0.0\bin\WindNinja_cli.exe")
 
 print(f"wind ninja: {WINDNINJA_CLI}")
 
+# AI acknowledgement: ChatGPT assisted with code development,
+# troubleshooting and understanding WindNinja automation and raster sampling.
+
+# Technical references:
+# WindNinja: https://github.com/firelab/windninja
+# Python subprocess: https://docs.python.org/3/library/subprocess.html
+# Rasterio: https://rasterio.readthedocs.io/
 
 def run_windninja(
     elevation_file,
@@ -233,7 +282,7 @@ def run_windninja(
     Run a domain-average WindNinja simulation.
 
     Lead author: Ali Awde.
-
+    
     When elevation_file is a landscape (.lcp) file, WindNinja derives gridded
     surface roughness from the terrain; a plain DEM can be used instead by
     passing a vegetation class. The run uses the conservation-of-mass solver
@@ -392,9 +441,6 @@ def sample_wind_at_points(vel_raster, ang_raster, points):
 
     return records
 
-
-# Function 3: slope, aspect and landscape-file preparation
-# (lead author: Teo)
 
 
 def slope_and_aspect(dem_path):
@@ -598,6 +644,7 @@ def to_lcp(multiband_path, lcp_output="landscape_output.lcp"):
 
     return os.path.abspath(lcp_output)
 
+
 # Wind conditions used to build the lookup table
 WIND_SPEEDS = (1, 2, 4, 6, 8, 10, 12, 14)
 # 16 directions at 23 degrees, rounded for WindNinja
@@ -666,7 +713,7 @@ def build_lookup_table(
     rasters at the points of interest, then computes relative (ur) and
     inverse-relative (dp) wind speed and projects X / Y to latitude and
     longitude. The output CSV has columns point_ID, Lat, Lon, d, u, dr, ur and
-    dp.
+    dp. This function was drafted with the help of Claude Opus 4.8.
 
     Parameters
     ----------
@@ -777,8 +824,6 @@ def build_lookup_table(
     return Path(output_csv)
 
 
-# ---------------------------------------------------------------------------
-
 # Landscape values WindNinja cannot derive from the DEM. These defaults are
 # placeholders for Dawson (boreal spruce / mixedwood); the prompt lets the
 # user override them for each study area.
@@ -810,15 +855,15 @@ def prompt_points():
             break
         parts = line.replace(",", " ").split()
         if len(parts) != 2:
-            print("Please enter exactly two numbers: latitude then longitude.")
+            print("    Please enter exactly two numbers: latitude then longitude.")
             continue
         try:
             lat, lon = float(parts[0]), float(parts[1])
         except ValueError:
-            print("Could not read those as numbers; try again.")
+            print("    Could not read those as numbers; try again.")
             continue
         if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
-            print("Out of range (lat -90..90, lon -180..180); try again.")
+            print("    Out of range (lat -90..90, lon -180..180); try again.")
             continue
         points.append((lat, lon))
 
@@ -881,7 +926,7 @@ def area_extent_latlon(area, folder=FOLDER):
 
     The DEM is in a projected (UTM) CRS; its four corners are reprojected to
     WGS84 and the min/max taken, so the box edges' slight curvature is accounted
-    for.
+    for.  This function was drafted with the help of Claude Opus 4.8.
 
     Parameters
     ----------
@@ -1051,7 +1096,7 @@ def build_landscape(area, fuel_model, canopy_cover, folder=FOLDER):
 
 
 if __name__ == "__main__":
-    # 1. Collect the points of interest interactively.
+    # 1. Collect the points of interest interactively (Function 4, Andrew).
     print_area_extents()
     points_latlon = prompt_points()
     if not points_latlon:
