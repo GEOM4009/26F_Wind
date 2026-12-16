@@ -75,51 +75,6 @@ def preprocess_dem(raw_dem, reference_raster, output_dem):
     return Path(output_dem)
 
 
-def preprocess_landcover(raw_landcover, reference_raster, output_landcover):
-    """
-    Align categorical land-cover data with a reference raster.
-
-    Lead author: Sam Q.
-
-    Nearest-neighbour resampling is used so the categorical land-cover class
-    values are preserved. Not yet tested individually with raw inputs.
-
-    Parameters
-    ----------
-    raw_landcover : str or pathlib.Path
-        Path to the source land-cover raster.
-    reference_raster : str or pathlib.Path
-        Raster whose CRS, transform, extent and resolution define the output
-        grid.
-    output_landcover : str or pathlib.Path
-        Path to write the aligned land-cover raster.
-
-    Returns
-    -------
-    pathlib.Path
-        Path to the written land-cover raster.
-    """
-    with rasterio.open(raw_landcover) as src, rasterio.open(reference_raster) as ref:
-
-        profile = ref.profile.copy()
-        profile.update(dtype="uint8", nodata=0, count=1)
-
-        with rasterio.open(output_landcover, "w", **profile) as dst:
-            reproject(
-                source=rasterio.band(src, 1),
-                destination=rasterio.band(dst, 1),
-                src_transform=src.transform,
-                src_crs=src.crs,
-                src_nodata=src.nodata,
-                dst_transform=ref.transform,
-                dst_crs=ref.crs,
-                dst_nodata=0,
-                resampling=Resampling.nearest,
-            )
-
-    return Path(output_landcover)
-
-
 def validate_inputs(dem_path, landcover_path, roughness_path):
     """
     Check CRS, resolution, dimensions, grid alignment and missing pixels for
@@ -135,7 +90,7 @@ def validate_inputs(dem_path, landcover_path, roughness_path):
     dem_path : str or pathlib.Path
         Path to the DEM, which defines the reference CRS, shape, transform and
         resolution.
-    landcover_path : str or pathlib.Path
+    landcover_path : str or pathlib.Path ### REVIEW
         Path to the land-cover raster to check against the DEM.
     roughness_path : str or pathlib.Path
         Path to the roughness raster to check against the DEM.
@@ -384,8 +339,7 @@ def sample_wind_at_points(vel_raster, ang_raster, points):
 
     The ESRI .asc grids carry no CRS of their own, so the point coordinates
     must already match the simulation projection. Relative and inverse-relative
-    wind speed are added later when the lookup table is built (Function 4,
-    Andrew).
+    wind speed are added later when the lookup table is built.
 
     Parameters
     ----------
@@ -644,10 +598,6 @@ def to_lcp(multiband_path, lcp_output="landscape_output.lcp"):
 
     return os.path.abspath(lcp_output)
 
-
-# Function 4: lookup-table generation and user inputs
-# (lead author: Andrew)
-
 # Wind conditions used to build the lookup table
 WIND_SPEEDS = (1, 2, 4, 6, 8, 10, 12, 14)
 # 16 directions at 23 degrees, rounded for WindNinja
@@ -828,8 +778,6 @@ def build_lookup_table(
 
 
 # ---------------------------------------------------------------------------
-# Interactive command-line driver (lead author: Andrew Uschenko)
-# ---------------------------------------------------------------------------
 
 # Landscape values WindNinja cannot derive from the DEM. These defaults are
 # placeholders for Dawson (boreal spruce / mixedwood); the prompt lets the
@@ -862,15 +810,15 @@ def prompt_points():
             break
         parts = line.replace(",", " ").split()
         if len(parts) != 2:
-            print("    Please enter exactly two numbers: latitude then longitude.")
+            print("Please enter exactly two numbers: latitude then longitude.")
             continue
         try:
             lat, lon = float(parts[0]), float(parts[1])
         except ValueError:
-            print("    Could not read those as numbers; try again.")
+            print("Could not read those as numbers; try again.")
             continue
         if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
-            print("    Out of range (lat -90..90, lon -180..180); try again.")
+            print("Out of range (lat -90..90, lon -180..180); try again.")
             continue
         points.append((lat, lon))
 
@@ -1103,7 +1051,7 @@ def build_landscape(area, fuel_model, canopy_cover, folder=FOLDER):
 
 
 if __name__ == "__main__":
-    # 1. Collect the points of interest interactively (Function 4, Andrew).
+    # 1. Collect the points of interest interactively.
     print_area_extents()
     points_latlon = prompt_points()
     if not points_latlon:
